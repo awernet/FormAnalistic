@@ -1,0 +1,561 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FormAnalytics.ViewModels"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        x:Class="FormAnalytics.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Title="FormAnalytics">
+
+    <Design.DataContext>
+        <vm:MainWindowViewModel/>
+    </Design.DataContext>
+	
+	<Window.Styles>
+		<!-- Стиль для радио-кнопок в виде галочек -->
+		<Style Selector="RadioButton.checkbox-style">
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderBrush" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="0"/>
+			<Setter Property="Foreground" Value="Black"/>
+			<Setter Property="Width" Value="40"/>
+			<Setter Property="Height" Value="40"/>
+			<Setter Property="HorizontalAlignment" Value="Center"/>
+			<Setter Property="VerticalAlignment" Value="Center"/>
+			<Setter Property="HorizontalContentAlignment" Value="Center"/>
+			<Setter Property="VerticalContentAlignment" Value="Center"/>
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Border Name="border"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Width="{TemplateBinding Width}"
+                            Height="{TemplateBinding Height}">
+						<TextBlock Name="checkmark"
+                                   Text=""
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Foreground="Transparent"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   IsVisible="False"/>
+					</Border>
+				</ControlTemplate>
+			</Setter>
+		</Style>
+
+		<Style Selector="RadioButton.checkbox-style:checked /template/ Border">
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderBrush" Value="Transparent"/>
+		</Style>
+
+		<Style Selector="RadioButton.checkbox-style:checked /template/ TextBlock#checkmark">
+			<Setter Property="IsVisible" Value="True"/>
+			<Setter Property="Text" Value="✓"/>
+			<Setter Property="Foreground" Value="#2E8B57"/>
+			<!-- Зеленый цвет -->
+		</Style>
+
+	</Window.Styles>
+
+	<DockPanel>
+		<!-- Меню -->
+		<Menu DockPanel.Dock="Top">
+			<MenuItem Header="Файл">
+				<MenuItem Header="Выбрать файлы" Click="OpenButton_Click"/>
+				<MenuItem Header="Сканировать файлы" Click="ScaningButton_Click"/>
+				<Separator/>
+				<MenuItem Header="Выход"/>
+			</MenuItem>
+			<MenuItem Header="Статистика"/>
+			<MenuItem Header="О программе" Click="ShowAboutButton_Click"/>
+		</Menu>
+
+		<Grid>
+			<Grid.RowDefinitions>
+				<RowDefinition Height="*"/>
+				<RowDefinition Height="200"/>
+			</Grid.RowDefinitions>
+
+			<Grid Grid.Row="0">
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="3*"/>
+					<ColumnDefinition Width="3*"/>
+				</Grid.ColumnDefinitions>
+
+				<!-- Левая часть - просмотр изображения с навигацией -->
+				<Border Grid.Column="0" BorderThickness="1,1,1,1" BorderBrush="#CCCCCC">
+					<Grid RowDefinitions="*,Auto">
+						<!-- Область для отображения изображения с зумом и панорамированием -->
+						<ScrollViewer Grid.Row="0"
+                                     x:Name="ImageScrollViewer"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Auto"
+                                     Background="LightGray">
+							<Grid>
+								<Image x:Name="ImageDisplay"
+                                       Stretch="Uniform"
+									   HorizontalAlignment="Center"
+										VerticalAlignment="Center"
+                                       RenderOptions.BitmapInterpolationMode="HighQuality"
+                                       RenderOptions.EdgeMode="Aliased"
+                                       PointerWheelChanged="ImageDisplay_PointerWheelChanged"
+                                       PointerPressed="ImageDisplay_PointerPressed"
+                                       PointerMoved="ImageDisplay_PointerMoved"
+                                       PointerReleased="ImageDisplay_PointerReleased"/>
+							</Grid>
+						</ScrollViewer>
+
+						<!-- Панель управления -->
+						<Border Grid.Row="1"
+        Background="#F0F0F0"
+        Padding="10"
+        BorderThickness="0,1,0,0"
+        BorderBrush="#CCCCCC">
+							<Grid>
+								<StackPanel Orientation="Horizontal"
+											HorizontalAlignment="Center"
+											VerticalAlignment="Center"
+											Spacing="15">
+
+									<!-- Кнопка "Назад" -->
+									<Button x:Name="PrevButton"
+											Content="◀ Назад"
+											Padding="15,8"
+											MinWidth="95"
+											Click="PrevButton_Click"/>
+
+									<!-- Элементы управления зумом -->
+									<StackPanel Orientation="Horizontal"
+												VerticalAlignment="Center"
+												Spacing="5">
+										<Button Content="-"
+												Padding="10,8"
+												MinWidth="40"
+												Click="ZoomOutButton_Click"
+												ToolTip.Tip="Уменьшить"/>
+
+										<TextBlock x:Name="ZoomLevelText"
+												  Text="10%"
+												  VerticalAlignment="Center"
+												  HorizontalAlignment="Center"
+												  MinWidth="50"
+												  FontWeight="Bold"
+												  Margin="5,0"/>
+
+										<Button Content="+"
+												Padding="10,8"
+												MinWidth="40"
+												Click="ZoomInButton_Click"
+												ToolTip.Tip="Увеличить"/>
+
+										<Button Content="Сброс"
+												Padding="10,8"
+												MinWidth="60"
+												Click="ZoomResetButton_Click"
+												ToolTip.Tip="Сбросить масштаб"/>
+									</StackPanel>
+
+									<!-- Кнопка "Вперед" -->
+									<Button x:Name="NextButton"
+											Content="Вперед ▶"
+											Padding="15,8"
+											MinWidth="95"
+											Click="NextButton_Click"/>
+								</StackPanel>
+
+								<!-- Информация о текущем изображении (слева) -->
+								<TextBlock x:Name="ImageInfoText"
+										  VerticalAlignment="Center"
+										  HorizontalAlignment="Left"
+										  Margin="10,0"
+										  TextWrapping="Wrap"/>
+							</Grid>
+						</Border>
+					</Grid>
+				</Border>
+
+				<!-- Правая часть - детальная информация -->
+				<Border Grid.Column="1" BorderBrush="Gray" BorderThickness="1">
+					<Grid RowDefinitions="*,Auto">
+						<!-- Вывод распознанных ответов -->
+						<ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+							<StackPanel Margin="15" Spacing="10">
+								<!-- Заголовок анкеты -->
+								<TextBlock Text="АНКЕТА ДЛЯ ОЦЕНКИ РУКОВОДИТЕЛЯ"
+										  FontSize="12" FontWeight="Bold"
+										  HorizontalAlignment="Center"
+										  TextWrapping="Wrap"/>
+
+								<!-- Информация о руководителе -->
+								<Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Margin="0,5">
+									<TextBlock Grid.Row="0" Grid.Column="0" Text="Подразделение:" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"
+																			 VerticalAlignment="Center"/>
+									<TextBox Grid.Row="0" Grid.Column="1" Margin="5,0" FontWeight="Bold" Text="{Binding CurrentForm.Departament}" x:Name="DepartmentTextBox" FontSize="14" Height="20"/>
+
+									<TextBlock Grid.Row="1" Grid.Column="0" Text="ФИО руководителя:" FontSize="14" FontWeight="Bold" Margin="0,2,0,0" HorizontalAlignment="Center"
+																			 VerticalAlignment="Center"/>
+									<TextBox Grid.Row="1" Grid.Column="1" Margin="5,2,0,0"  FontWeight="Bold" Text="{Binding CurrentForm.ManagerName}" x:Name="ManagerNameTextBox" FontSize="14" Height="20"/>
+								</Grid>
+
+								<TextBlock Text="Выберите вариант ответа в соответствии с тем, как часто Ваш руководитель:"
+										  TextWrapping="Wrap" FontSize="12" FontWeight="Bold" Margin="0,5"/>
+
+								<!-- Таблица с вопросами -->
+								<Border BorderBrush="Gray" BorderThickness="1" Background="White">
+									<Grid>
+										<Grid.RowDefinitions>
+											<RowDefinition Height="Auto"/>
+											<RowDefinition Height="*"/>
+										</Grid.RowDefinitions>
+
+										<!-- Заголовок таблицы -->
+										<Grid Grid.Row="0" Background="#F0F0F0" Height="30">
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="Auto" MinWidth="25"/>
+												<ColumnDefinition Width="*" MinWidth="195"/>
+												<ColumnDefinition Width="Auto" MinWidth="50"/>
+												<ColumnDefinition Width="Auto" MinWidth="50"/>
+												<ColumnDefinition Width="Auto" MinWidth="50"/>
+												<ColumnDefinition Width="Auto" MinWidth="50"/>
+												<ColumnDefinition Width="Auto" MinWidth="50"/>
+												<ColumnDefinition Width="Auto" MinWidth="50"/>
+											</Grid.ColumnDefinitions>
+
+											<TextBlock Grid.Column="0" Text="№" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="9" FontWeight="Bold"/>
+											<TextBlock Grid.Column="1" Text="Руководитель" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="12" FontWeight="Bold"/>
+
+											<!-- Вертикальные тексты для заголовков -->
+											<Border Grid.Column="2" Width="50" Height="30">
+												<TextBlock Text="всегда"
+														   FontSize="10"
+														   FontWeight="Bold"
+														   VerticalAlignment="Center"
+														   HorizontalAlignment="Center"
+														   TextWrapping="Wrap"
+														   TextAlignment="Center"/>
+											</Border>
+
+											<Border Grid.Column="3" Width="50" Height="30">
+												<TextBlock Text="часто"
+														   FontSize="10"
+														   FontWeight="Bold"
+														   VerticalAlignment="Center"
+														   HorizontalAlignment="Center"
+														   TextWrapping="Wrap"
+														   TextAlignment="Center"/>
+											</Border>
+
+											<Border Grid.Column="4" Width="50" Height="30">
+												<TextBlock Text="иногда"
+														   FontSize="10"
+														   FontWeight="Bold"
+														   VerticalAlignment="Center"
+														   HorizontalAlignment="Center"
+														   TextWrapping="Wrap"
+														   TextAlignment="Center"/>
+											</Border>
+
+											<Border Grid.Column="5" Width="50" Height="30">
+												<TextBlock Text="редко"
+														   FontSize="10"
+														   FontWeight="Bold"
+														   VerticalAlignment="Center"
+														   HorizontalAlignment="Center"
+														   TextWrapping="Wrap"
+														   TextAlignment="Center"/>
+											</Border>
+
+											<Border Grid.Column="6" Width="50" Height="30">
+												<TextBlock Text="никогда"
+														   FontSize="10"
+														   FontWeight="Bold"
+														   VerticalAlignment="Center"
+														   HorizontalAlignment="Center"
+														   TextWrapping="Wrap"
+														   TextAlignment="Center"/>
+											</Border>
+
+											<Border Grid.Column="7" Width="50" Height="30">
+												<TextBlock Text="затрудняюсь"
+														   FontSize="10"
+														   FontWeight="Bold"
+														   VerticalAlignment="Center"
+														   HorizontalAlignment="Center"
+														   TextWrapping="Wrap"
+														   TextAlignment="Center"/>
+											</Border>
+										</Grid>
+
+										<!-- Строки с вопросами -->
+										<ItemsControl Grid.Row="1" ItemsSource="{Binding CurrentForm.Questions}" Name="ItemSource" Margin="0,0,0,0">
+											<ItemsControl.ItemTemplate>
+												<DataTemplate>
+													<Border Background="#F0F0F0"
+															BorderBrush="Gray"
+															BorderThickness="0,1,0,0"
+															Margin="0"
+															Padding="0">
+														<Grid ColumnDefinitions="Auto,*,50,50,50,50,50,50" Height="50">
+															<!-- Номер вопроса -->
+															<Border Grid.Column="0"
+																	Background="#F0F0F0"
+																	BorderBrush="Gray"
+																	BorderThickness="0,0,1,0"
+																	Width="25"
+																	Height="50">
+																<TextBlock Text="{Binding Number}"
+																		   FontWeight="Bold"
+																		   FontSize="10"
+																		   HorizontalAlignment="Center"
+																		   VerticalAlignment="Center"/>
+															</Border>
+
+															<!-- Текст вопроса -->
+															<Border Grid.Column="1"
+																	Background="White"
+																	BorderBrush="Gray"
+																	BorderThickness="0,0,1,0"
+																	Margin="0"
+																	Padding="5"
+																	Height="50">
+																<TextBlock Text="{Binding Title}"
+																		   FontWeight="Bold"
+																		   FontSize="14"
+																		   TextWrapping="Wrap"
+																		   HorizontalAlignment="Left"
+																		   VerticalAlignment="Center"
+																		   MaxHeight="48"/>
+															</Border>
+
+															<!-- Ячейки с галочками - фиксированного размера -->
+															<Border Grid.Column="2"
+																	Background="White"
+																	BorderBrush="Gray"
+																	BorderThickness="0,0,1,0"
+																	Margin="0"
+																	Height="50"
+																	Width="50">
+																<RadioButton IsChecked="{Binding IsAlways}"
+																			 GroupName="{Binding Number}"
+																			 Classes="checkbox-style"
+																			 Cursor="Hand"
+																			 HorizontalAlignment="Center"
+																			 VerticalAlignment="Center"/>
+															</Border>
+
+															<Border Grid.Column="3"
+																	Background="White"
+																	BorderBrush="Gray"
+																	BorderThickness="0,0,1,0"
+																	Margin="0"
+																	Height="50"
+																	Width="50">
+																<RadioButton IsChecked="{Binding IsOften}"
+																			 GroupName="{Binding Number}"
+																			 Classes="checkbox-style"
+																			 Cursor="Hand"
+																			 HorizontalAlignment="Center"
+																			 VerticalAlignment="Center"/>
+															</Border>
+
+															<Border Grid.Column="4"
+																	Background="White"
+																	BorderBrush="Gray"
+																	BorderThickness="0,0,1,0"
+																	Margin="0"
+																	Height="50"
+																	Width="50">
+																<RadioButton IsChecked="{Binding IsSometimes}"
+																			 GroupName="{Binding Number}"
+																			 Classes="checkbox-style"
+																			 Cursor="Hand"
+																			 HorizontalAlignment="Center"
+																			 VerticalAlignment="Center"/>
+															</Border>
+
+															<Border Grid.Column="5"
+																	Background="White"
+																	BorderBrush="Gray"
+																	BorderThickness="0,0,1,0"
+																	Margin="0"
+																	Height="50"
+																	Width="50">
+																<RadioButton IsChecked="{Binding IsRarely}"
+																			 GroupName="{Binding Number}"
+																			 Classes="checkbox-style"
+																			 Cursor="Hand"
+																			 HorizontalAlignment="Center"
+																			 VerticalAlignment="Center"/>
+															</Border>
+
+															<Border Grid.Column="6"
+																	Background="White"
+																	BorderBrush="Gray"
+																	BorderThickness="0,0,1,0"
+																	Margin="0"
+																	Height="50"
+																	Width="50">
+																<RadioButton IsChecked="{Binding IsNever}"
+																			 GroupName="{Binding Number}"
+																			 Classes="checkbox-style"
+																			 Cursor="Hand"
+																			 HorizontalAlignment="Center"
+																			 VerticalAlignment="Center"/>
+															</Border>
+															<Border Grid.Column="7"
+																	Background="White"
+																	BorderBrush="Gray"
+																	BorderThickness="0,0,0,0"
+																	Margin="0"
+																	Height="50"
+																	Width="50">
+																<RadioButton IsChecked="{Binding IsDifficult}"
+																			 GroupName="{Binding Number}"
+																			 Classes="checkbox-style"
+																			 Cursor="Hand"
+																			 HorizontalAlignment="Center"
+																			 VerticalAlignment="Center"/>
+															</Border>
+														</Grid>
+													</Border>
+												</DataTemplate>
+											</ItemsControl.ItemTemplate>
+										</ItemsControl>
+									</Grid>
+								</Border>
+							</StackPanel>
+						</ScrollViewer>
+
+						<!-- Точность распознавания -->
+						<Border Grid.Row="1"
+								Background="#F0F0F0"
+								Padding="10"
+								BorderThickness="0,1,0,0"
+								BorderBrush="#CCCCCC">
+							<Grid>
+								<Grid.RowDefinitions>
+									<RowDefinition Height="Auto"/>
+									<RowDefinition Height="Auto"/>
+									<RowDefinition Height="Auto"/>
+								</Grid.RowDefinitions>
+
+								<TextBlock Grid.Row="1" Text="{Binding PageIndex}" Margin="0,5,0,0" FontWeight="Bold" HorizontalAlignment="Center"/>
+
+								<!-- Кнопка сформировать -->
+								<Button Grid.Row="2"
+										Content="Сформировать отчет"
+										HorizontalAlignment="Center"
+										Margin="0,15,0,0"
+										Padding="20,5"
+										MinWidth="120"
+										Click="GenerateReport_Click"/>
+							</Grid>
+						</Border>
+					</Grid>
+				</Border>
+
+				<!-- Индикатор загрузки - перекрывает все окно -->
+				<Border Grid.ColumnSpan="2"
+						Background="#80000000"
+					IsVisible="{Binding IsLoading}"
+					ZIndex="1000">
+					<Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+						<Border Background="White"
+								CornerRadius="8"
+								Padding="20"
+								BorderBrush="#CCCCCC"
+								BorderThickness="1">
+							<StackPanel Spacing="15" HorizontalAlignment="Center">
+								<ProgressBar IsIndeterminate="True"
+										   Height="10"
+										   Width="195"/>
+								<TextBlock Text="{Binding LoadingStatus}"
+										   FontSize="14"
+										   FontWeight="Bold"
+										   HorizontalAlignment="Center"
+										   Foreground="Black"/>
+							</StackPanel>
+						</Border>
+					</Grid>
+				</Border>
+			</Grid>
+
+			<!-- Окно логирования -->
+			<Grid Grid.Row="1">
+				<Border BorderBrush="#CCCCCC" BorderThickness="1,1,1,1" Background="#F8F8F8">
+					<Grid>
+						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="*"/>
+							<RowDefinition Height="Auto"/>
+						</Grid.RowDefinitions>
+
+						<!-- Заголовок лога -->
+						<Border Grid.Row="0" Background="#E0E0E0" BorderBrush="#CCCCCC" BorderThickness="0,0,0,1">
+							<Grid Height="30">
+								<TextBlock Text="Лог выполнения"
+										   FontSize="12"
+										   FontWeight="Bold"
+										   VerticalAlignment="Center"
+										   Margin="10,0"/>
+								<Button Content="Очистить"
+										HorizontalAlignment="Right"
+										Margin="5"
+										Padding="10,2"
+										Height="20"
+										FontSize="10"/>
+							</Grid>
+						</Border>
+
+						<!-- Область логов -->
+						<ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+							<StackPanel Margin="5" Name="LogPanel">
+								<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+									<ItemsControl ItemsSource="{Binding CurrentForm.Log}">
+										<ItemsControl.ItemsPanel>
+											<ItemsPanelTemplate>
+												<StackPanel Orientation="Vertical" Margin="10"/>
+											</ItemsPanelTemplate>
+										</ItemsControl.ItemsPanel>
+										<ItemsControl.ItemTemplate>
+											<DataTemplate>
+												<StackPanel Orientation="Vertical">
+													<TextBlock Text="{Binding Message}" FontWeight="Bold" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,2" Foreground="{Binding MessageType}"/>
+												</StackPanel>
+											</DataTemplate>
+										</ItemsControl.ItemTemplate>
+									</ItemsControl>
+								</ScrollViewer>
+							</StackPanel>
+						</ScrollViewer>
+
+						<!-- Панель управления логом -->
+						<Border Grid.Row="2" Background="#F0F0F0" BorderBrush="#CCCCCC" BorderThickness="0,1,0,0">
+							<Grid Height="30" Margin="5,0">
+								<CheckBox Content="Автопрокрутка"
+										  IsChecked="True"
+										  VerticalAlignment="Center"
+										  FontSize="10"/>
+								<ComboBox HorizontalAlignment="Right"
+										  Width="150"
+										  Margin="5"
+										  SelectedIndex="0"
+										  FontSize="10">
+									<ComboBoxItem Content="Все сообщения"/>
+									<ComboBoxItem Content="Только ошибки"/>
+									<ComboBoxItem Content="Только предупреждения"/>
+									<ComboBoxItem Content="Только информация"/>
+								</ComboBox>
+							</Grid>
+						</Border>
+					</Grid>
+				</Border>
+			</Grid>
+		</Grid>
+	</DockPanel>
+
+</Window>

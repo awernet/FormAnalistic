@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="250" d:DesignHeight="250"
+		
+		xmlns:vm="using:FormAnalytics.ViewModels"
+        x:Class="FormAnalytics.InitializeWindow"
+		x:DataType="vm:InitializeWindowViewModel"
+        Title="Инициализация приложения"
+		WindowStartupLocation="CenterScreen"
+		MaxWidth="350" MaxHeight="250"
+		CanMaximize="False"
+		CanMinimize="False">
+	<Grid>
+		<Grid.RowDefinitions>
+			<RowDefinition Height="*"/>
+			<RowDefinition Height="10"/>
+		</Grid.RowDefinitions>
+		<Border Grid.Row="0" BorderBrush="#cccccc" BorderThickness="1,1,1,1" Background="#f8f8f8">
+			<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+				<ItemsControl ItemsSource="{Binding LogMessages}">
+					<ItemsControl.ItemsPanel>
+						<ItemsPanelTemplate>
+							<StackPanel Orientation="Vertical" Margin="10"/>
+						</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+					<ItemsControl.ItemTemplate>
+						<DataTemplate>	
+								<StackPanel Orientation="Vertical">
+									<TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,2" Foreground="{Binding MessageType}"/>
+								</StackPanel>
+						</DataTemplate>
+					</ItemsControl.ItemTemplate>
+				</ItemsControl>
+			</ScrollViewer>
+		</Border>
+		<StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,0">
+			<ProgressBar IsIndeterminate="True" Height="10" Width="350"/>
+		</StackPanel>
+	</Grid>
+</Window>
