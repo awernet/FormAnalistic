@@ -106,6 +106,3 @@ C:\Projects\CSharp\FormAnalytics\FormAnalytics\bin\Release\net9.0\Data\questions
 C:\Projects\CSharp\FormAnalytics\FormAnalytics\bin\Release\net9.0\tessdata\eng.traineddata
 C:\Projects\CSharp\FormAnalytics\FormAnalytics\bin\Release\net9.0\tessdata\osd.traineddata
 C:\Projects\CSharp\FormAnalytics\FormAnalytics\bin\Release\net9.0\tessdata\rus.traineddata
-C:\Projects\CSharp\FormAnalytics\FormAnalytics\bin\Release\net9.0\Avalonia.Controls.ColorPicker.dll
-C:\Projects\CSharp\FormAnalytics\FormAnalytics\bin\Release\net9.0\Avalonia.Diagnostics.dll
-C:\Projects\CSharp\FormAnalytics\FormAnalytics\bin\Release\net9.0\Avalonia.Themes.Simple.dll

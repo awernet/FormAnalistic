@@ -35,10 +35,11 @@ namespace FormAnalytics.Workers
                 return;
             }
 
-            // Выравнивание документа
-            Mat alignedImage = AlignDocument(image);
+            // УЛУЧШЕННОЕ выравнивание документа
+            Mat alignedImage = AlignDocumentImproved(image, form);
             if (alignedImage == null)
             {
+                form.Log.Add(new LogMessage("⚠ Не удалось выровнять документ, используется оригинал", LogMessageType.Warning));
                 alignedImage = image.Clone();
             }
 
@@ -143,6 +144,11 @@ namespace FormAnalytics.Workers
                     // Пропускаем заголовок (первую строку)
                     var dataRows = rowGroups.Skip(1).ToList();
 
+                    // СТАТИСТИКА для проверки полноты распознавания
+                    int processedQuestions = 0;
+                    int questionsWithAnswers = 0;
+                    int questionsWithMultipleAnswers = 0;
+
                     // Обрабатываем каждую строку данных
                     int questionIndex = 0;
                     foreach (var row in dataRows)
@@ -180,6 +186,10 @@ namespace FormAnalytics.Workers
                             if (question.IsNever) checkedCount++;
                             if (question.IsDifficult) checkedCount++;
 
+                            processedQuestions++;
+                            if (checkedCount > 0) questionsWithAnswers++;
+                            if (checkedCount > 1) questionsWithMultipleAnswers++;
+
                             // Проверяем валидность ответов
                             if (checkedCount == 0)
                             {
@@ -216,10 +226,43 @@ namespace FormAnalytics.Workers
                             CvInvoke.Rectangle(result, cell.Bounds, borderColor, 1);
                         }
                     }
+
+                    // ОТЧЕТ О ПОЛНОТЕ РАСПОЗНАВАНИЯ
+                    double completionRate = (double)processedQuestions / form.Questions.Count * 100;
+                    double answerRate = processedQuestions > 0 ? (double)questionsWithAnswers / processedQuestions * 100 : 0;
+
+                    if (processedQuestions < form.Questions.Count)
+                    {
+                        form.Log.Add(new LogMessage(
+                            $"⚠ АНКЕТА РАСПОЗНАНА НЕ ПОЛНОСТЬЮ: обработано {processedQuestions} из {form.Questions.Count} вопросов ({completionRate:F1}%)",
+                            LogMessageType.Warning));
+                    }
+                    else
+                    {
+                        form.Log.Add(new LogMessage(
+                            $"✓ Анкета распознана полностью: все {processedQuestions} вопросов обработаны",
+                            LogMessageType.Info));
+                    }
+
+                    if (questionsWithAnswers < processedQuestions)
+                    {
+                        int unanswered = processedQuestions - questionsWithAnswers;
+                        form.Log.Add(new LogMessage(
+                            $"⚠ Обнаружено {unanswered} вопросов без ответов ({answerRate:F1}% заполнено)",
+                            LogMessageType.Warning));
+                    }
+
+                    if (questionsWithMultipleAnswers > 0)
+                    {
+                        form.Log.Add(new LogMessage(
+                            $"⚠ Обнаружено {questionsWithMultipleAnswers} вопросов с множественными ответами",
+                            LogMessageType.Warning));
+                    }
                 }
                 else
                 {
                     form.Log.Add(new LogMessage("⚠ Не удалось распознать ячейки таблицы", LogMessageType.Warning));
+                    form.Log.Add(new LogMessage("⚠ АНКЕТА НЕ РАСПОЗНАНА", LogMessageType.Error));
                 }
 
                 // Рисование рамки таблицы
@@ -238,6 +281,25 @@ namespace FormAnalytics.Workers
             else
             {
                 form.Log.Add(new LogMessage("⚠ Таблица не найдена! Попробуйте улучшить качество изображения", LogMessageType.Error));
+                form.Log.Add(new LogMessage("⚠ АНКЕТА НЕ РАСПОЗНАНА", LogMessageType.Error));
+
+                // Освобождаем ресурсы и возвращаемся
+                image.Dispose();
+                alignedImage.Dispose();
+                result.Dispose();
+                gray.Dispose();
+                blurred.Dispose();
+                binary.Dispose();
+                morphed.Dispose();
+                kernel.Dispose();
+                horizontalKernel.Dispose();
+                horizontalLines.Dispose();
+                verticalKernel.Dispose();
+                verticalLines.Dispose();
+                tableKernel.Dispose();
+                tableStructure.Dispose();
+                contours.Dispose();
+                hierarchy.Dispose();
                 return;
             }
 
@@ -264,7 +326,106 @@ namespace FormAnalytics.Workers
             hierarchy.Dispose();
         }
 
-        private Mat AlignDocument(Mat image)
+        // УЛУЧШЕННЫЙ метод выравнивания документа - комбинированный подход
+        private Mat AlignDocumentImproved(Mat image, Form form)
+        {
+            try
+            {
+                // Метод 1: Поиск угла по контуру документа
+                double? angleByContour = FindAngleByDocumentContour(image, form);
+
+                // Метод 2: Поиск угла по линиям таблицы
+                double? angleByLines = FindAngleByTableLines(image, form);
+
+                // Выбираем наиболее надежный результат
+                double? finalAngle = null;
+
+                if (angleByContour.HasValue && angleByLines.HasValue)
+                {
+                    // Если оба метода дали результат, проверяем их согласованность
+                    double diff = Math.Abs(angleByContour.Value - angleByLines.Value);
+                    if (diff < 2.0) // Разница меньше 2 градусов - результаты согласованы
+                    {
+                        finalAngle = angleByContour.Value;//(angleByContour.Value + angleByLines.Value) / 2.0;
+                        form.Log.Add(new LogMessage(
+                            $"Наклон подтвержден обоими методами: контур={angleByContour.Value:F2}°, линии={angleByLines.Value:F2}°, среднее={finalAngle.Value:F2}°",
+                            LogMessageType.Info));
+                    }
+                    else
+                    {
+                        // Расхождение - выбираем результат по контуру как более надежный
+                        finalAngle = angleByContour.Value;
+                        form.Log.Add(new LogMessage(
+                            $"Расхождение методов (разница {diff:F2}°), используется угол по контуру: {finalAngle.Value:F2}°",
+                            LogMessageType.Warning));
+                    }
+                }
+                else if (angleByContour.HasValue)
+                {
+                    finalAngle = angleByContour.Value;
+                    form.Log.Add(new LogMessage(
+                        $"Наклон определен по контуру документа: {finalAngle.Value:F2}°",
+                        LogMessageType.Info));
+                }
+                else if (angleByLines.HasValue)
+                {
+                    finalAngle = angleByLines.Value;
+                    form.Log.Add(new LogMessage(
+                        $"Наклон определен по линиям таблицы: {finalAngle.Value:F2}°",
+                        LogMessageType.Info));
+                }
+
+                // Применяем поворот если угол достаточно большой
+                if (finalAngle.HasValue && Math.Abs(finalAngle.Value) > 0.05)
+                {
+                    PointF center = new PointF(image.Width / 2f, image.Height / 2f);
+                    Mat rotationMatrix = new Mat();
+                    CvInvoke.GetRotationMatrix2D(center, finalAngle.Value, 1.0, rotationMatrix);
+
+                    // Вычисляем новый размер изображения
+                    double radians = Math.Abs(finalAngle.Value) * Math.PI / 180.0;
+                    int newWidth = (int)(image.Width * Math.Cos(radians) + image.Height * Math.Sin(radians));
+                    int newHeight = (int)(image.Width * Math.Sin(radians) + image.Height * Math.Cos(radians));
+
+                    Mat rotated = new Mat();
+                    CvInvoke.WarpAffine(
+                        image,
+                        rotated,
+                        rotationMatrix,
+                        new Size(newWidth, newHeight),
+                        Inter.Cubic,
+                        Warp.Default,
+                        BorderType.Constant,
+                        new MCvScalar(255, 255, 255)
+                    );
+
+                    form.Log.Add(new LogMessage(
+                        $"✓ Документ выровнен (поворот на {finalAngle.Value:F2}°)",
+                        LogMessageType.Info));
+
+                    rotationMatrix.Dispose();
+                    return rotated;
+                }
+                else if (finalAngle.HasValue)
+                {
+                    form.Log.Add(new LogMessage(
+                        $"✓ Документ почти выровнен (угол {finalAngle.Value:F2}° слишком мал для коррекции)",
+                        LogMessageType.Info));
+                }
+
+                return null;
+            }
+            catch (Exception ex)
+            {
+                form.Log.Add(new LogMessage(
+                    $"Ошибка при выравнивании документа: {ex.Message}",
+                    LogMessageType.Error));
+                return null;
+            }
+        }
+
+        // Метод 1: Определение угла по контуру всего документа
+        private double? FindAngleByDocumentContour(Mat image, Form form)
         {
             try
             {
@@ -274,54 +435,162 @@ namespace FormAnalytics.Workers
                 Mat blurred = new Mat();
                 CvInvoke.GaussianBlur(gray, blurred, new Size(5, 5), 0);
 
-                Mat edges = new Mat();
-                CvInvoke.Canny(blurred, edges, 50, 150);
+                // Бинаризация
+                Mat binary = new Mat();
+                CvInvoke.Threshold(blurred, binary, 0, 255, ThresholdType.Binary | ThresholdType.Otsu);
 
-                LineSegment2D[] lines = CvInvoke.HoughLinesP(edges, 1, Math.PI / 180, 100, 100, 10);
+                // Инвертируем если фон темный
+                Mat inverted = new Mat();
+                CvInvoke.BitwiseNot(binary, inverted);
 
-                if (lines.Length > 0)
+                // Морфологическое закрытие для соединения разрывов
+                Mat kernel = CvInvoke.GetStructuringElement(MorphShapes.Rectangle, new Size(5, 5), new Point(-1, -1));
+                Mat closed = new Mat();
+                CvInvoke.MorphologyEx(inverted, closed, MorphOp.Close, kernel, new Point(-1, -1), 2, BorderType.Default, new MCvScalar());
+
+                // Поиск контуров
+                VectorOfVectorOfPoint contours = new VectorOfVectorOfPoint();
+                Mat hierarchy = new Mat();
+                CvInvoke.FindContours(closed, contours, hierarchy, RetrType.External, ChainApproxMethod.ChainApproxSimple);
+
+                // Ищем самый большой прямоугольный контур (документ)
+                double maxArea = 0;
+                RotatedRect? documentRect = null;
+
+                for (int i = 0; i < contours.Size; i++)
                 {
-                    List<double> angles = new List<double>();
-                    foreach (var line in lines)
+                    double area = CvInvoke.ContourArea(contours[i]);
+                    double imageArea = image.Width * image.Height;
+
+                    // Контур должен занимать значительную площадь (минимум 30% изображения)
+                    if (area > imageArea * 0.3 && area > maxArea)
                     {
-                        double angle = Math.Atan2(line.P2.Y - line.P1.Y, line.P2.X - line.P1.X) * 180.0 / Math.PI;
+                        RotatedRect rect = CvInvoke.MinAreaRect(contours[i]);
 
-                        if (angle < -45) angle += 90;
-                        if (angle > 45) angle -= 90;
+                        // Проверяем что это прямоугольник (aspect ratio разумный)
+                        double aspectRatio = Math.Max(rect.Size.Width, rect.Size.Height) /
+                                           Math.Min(rect.Size.Width, rect.Size.Height);
 
-                        if (Math.Abs(angle) < 45)
+                        if (aspectRatio > 1.2 && aspectRatio < 2.0) // Типичное соотношение для A4
                         {
-                            angles.Add(angle);
-                        }
-                    }
-
-                    if (angles.Count > 0)
-                    {
-                        angles.Sort();
-                        double medianAngle = angles[angles.Count / 2];
-
-                        if (Math.Abs(medianAngle) > 0.5)
-                        {
-                            PointF center = new PointF(image.Width / 2f, image.Height / 2f);
-                            Mat rotationMatrix = new Mat();
-                            CvInvoke.GetRotationMatrix2D(center, medianAngle, 1.0, rotationMatrix);
-
-                            Mat rotated = new Mat();
-                            CvInvoke.WarpAffine(image, rotated, rotationMatrix, image.Size, Inter.Cubic, Warp.Default, BorderType.Constant, new MCvScalar(255, 255, 255));
-
-                            gray.Dispose();
-                            blurred.Dispose();
-                            edges.Dispose();
-                            rotationMatrix.Dispose();
-
-                            return rotated;
+                            maxArea = area;
+                            documentRect = rect;
                         }
                     }
                 }
 
                 gray.Dispose();
                 blurred.Dispose();
+                binary.Dispose();
+                inverted.Dispose();
+                kernel.Dispose();
+                closed.Dispose();
+                contours.Dispose();
+                hierarchy.Dispose();
+
+                if (documentRect.HasValue)
+                {
+                    double angle = documentRect.Value.Angle;
+
+                    // Нормализуем угол
+                    if (documentRect.Value.Size.Width < documentRect.Value.Size.Height)
+                    {
+                        angle += 90;
+                    }
+
+                    // Приводим к диапазону [-45, 45]
+                    while (angle > 45) angle -= 90;
+                    while (angle < -45) angle += 90;
+
+                    return angle;
+                }
+
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // Метод 2: Определение угла по линиям таблицы
+        private double? FindAngleByTableLines(Mat image, Form form)
+        {
+            try
+            {
+                Mat gray = new Mat();
+                CvInvoke.CvtColor(image, gray, ColorConversion.Bgr2Gray);
+
+                Mat blurred = new Mat();
+                CvInvoke.GaussianBlur(gray, blurred, new Size(3, 3), 0);
+
+                // Обнаружение границ
+                Mat edges = new Mat();
+                CvInvoke.Canny(blurred, edges, 50, 150, 3);
+
+                // Обнаружение линий
+                LineSegment2D[] lines = CvInvoke.HoughLinesP(
+                    edges,
+                    1,
+                    Math.PI / 180,
+                    100,
+                    100,
+                    10
+                );
+
+                List<double> horizontalAngles = new List<double>();
+                List<double> verticalAngles = new List<double>();
+
+                foreach (var line in lines)
+                {
+                    double length = Math.Sqrt(
+                        Math.Pow(line.P2.X - line.P1.X, 2) +
+                        Math.Pow(line.P2.Y - line.P1.Y, 2)
+                    );
+
+                    // Только длинные линии
+                    if (length < 100) continue;
+
+                    double angle = Math.Atan2(line.P2.Y - line.P1.Y, line.P2.X - line.P1.X) * 180.0 / Math.PI;
+
+                    // Классифицируем как горизонтальные или вертикальные
+                    if (Math.Abs(angle) < 45 || Math.Abs(angle) > 135)
+                    {
+                        // Горизонтальная линия
+                        if (angle > 135) angle -= 180;
+                        if (angle < -135) angle += 180;
+                        horizontalAngles.Add(angle);
+                    }
+                    else
+                    {
+                        // Вертикальная линия - конвертируем в эквивалентный горизонтальный угол
+                        double hAngle = angle > 0 ? angle - 90 : angle + 90;
+                        verticalAngles.Add(hAngle);
+                    }
+                }
+
+                gray.Dispose();
+                blurred.Dispose();
                 edges.Dispose();
+
+                // Объединяем все углы
+                List<double> allAngles = new List<double>();
+                allAngles.AddRange(horizontalAngles);
+                allAngles.AddRange(verticalAngles);
+
+                if (allAngles.Count >= 5)
+                {
+                    allAngles.Sort();
+                    double medianAngle = allAngles[allAngles.Count / 2];
+
+                    // Проверяем согласованность
+                    double avgDeviation = allAngles.Average(a => Math.Abs(a - medianAngle));
+
+                    if (avgDeviation < 3.0)
+                    {
+                        return medianAngle;
+                    }
+                }
 
                 return null;
             }
